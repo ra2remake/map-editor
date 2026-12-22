@@ -1,3 +1,4 @@
+import { validateLobby } from '@ra2remake/engine/apps/lobby.js'
 import type { MapEntry } from '@ra2remake/engine/apps/bridge.js'
 import type { Atlases } from '@ra2remake/view/apps/import/battlefield.js'
 import {
@@ -136,6 +137,7 @@ export function publish(doc: Project) {
     height: l.height,
     theater: l.theater,
     players: f.starts.length,
+    ...(f.lobby ? { lobby: f.lobby } : {}),
     ore: f.fields.length,
     structures: f.structures.length,
     modes: m.modes,
@@ -227,7 +229,7 @@ export function generate(doc: Project, palette: Palette) {
       second = (u - 0.45) ** 2 + (v + 0.69) ** 2,
       gem = (u - 0.34) ** 2 + (v - 0.49) ** 2
     if (ore < 0.016 || second < 0.013 || gem < 0.0045)
-      f.fields.push({ ...p, amount: 9, kind: gem < 0.0045 ? 'gem' : 'ore' })
+      f.fields.push({ ...p, amount: 10, kind: gem < 0.0045 ? 'gem' : 'ore' })
     else if ((u - 0.72) ** 2 + (v + 0.32) ** 2 < 0.031 && (p.x * 17 + p.y * 23) % 7 < 3) {
       f.obstacles.push({ ...p, type: 'terrain:tree' })
       l.decorations.push({ ...p, name: 'tree01', frame: 0 })
@@ -388,7 +390,8 @@ export const paint: MapTools['paint'] = (doc, ref, palette, points, brush) => {
         break
       case 'ore':
       case 'gem':
-        f.fields.push({ ...p, kind, amount: integer(brush.amount, 'amount', 1, 12) })
+        // Published map packages keep the one-based Westwood overlay frame.
+        f.fields.push({ ...p, kind, amount: integer(brush.amount, 'amount', 1, 11) + 1 })
         break
       case 'bridge':
       case 'mine':
@@ -563,6 +566,7 @@ export function validate(doc: Project) {
       [...f.tiles, ...f.levels].every((row) => typeof row === 'string' && row.length === n),
     'BAD_GRID',
   )
+  if (f.lobby) validateLobby(f.lobby, f.starts.length)
   check(
     f.starts.length >= 1 && f.starts.length <= 16 && new Set(f.starts.map(key)).size === f.starts.length,
     'INVALID_STARTS',
@@ -594,7 +598,10 @@ export function validate(doc: Project) {
     integer(p.x, 'x', 0, n - 1)
     integer(p.y, 'y', 0, n - 1)
   }
-  for (const p of f.starts) check(surface.has(key(p)) && f.tiles[p.y]![p.x] !== 'x', '出生点位于地图外')
+  // Imported waypoints can lie in the cropped margin. Keep their original
+  // coordinates. The host test-starts every seat before accepting a save.
+  if (!doc.source)
+    for (const p of f.starts) check(surface.has(key(p)) && f.tiles[p.y]![p.x] !== 'x', '出生点位于地图外')
   for (const o of [...f.structures, ...f.civilians])
     if (o.slot !== undefined) integer(o.slot, 'slot', 0, f.starts.length - 1)
   for (const [id, t] of Object.entries(f.triggers)) {

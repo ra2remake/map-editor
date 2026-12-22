@@ -114,7 +114,8 @@ export const properties: MapTools['properties'] = (m, ref, item) => {
       if (obj.sourceId !== undefined)
         for (const e of edits) if (e.instance === obj.sourceId) Object.assign(row, e.value)
     }
-  } else values[item.layer] = obj
+  } else if (item.layer === 'fields') values.fields = { ...obj, amount: Number(obj.amount) - 1 }
+  else values[item.layer] = obj
   const result: SimpleProperty[] = []
   for (const [id, attribute] of Object.entries(ref.tables.attributes ?? {})) {
     if (!record(attribute) || !record(attribute.simple)) continue
@@ -275,7 +276,7 @@ export const updateItem: MapTools['updateItem'] = (doc, ref, item, changes) => {
     const [table, field] = name.split('.') as [string, string]
     if (table === 'units' && field === 'armor') identifier(value)
     if (table !== 'units' && table !== 'products') {
-      o[field] = value
+      o[field] = name === 'fields.amount' ? Number(value) + 1 : value
       continue
     }
     if (value === prop.value) continue
